@@ -1,5 +1,20 @@
 {
   "decks": [
-    { "id": "eng-sample", "name": "英単語（サンプル）", "subject": "英語", "file": "eng-sample.csv" }
+    {
+      "id": "eng-sample",
+      "name": "英単語（サンプル）",
+      "subject": "英語",
+      "file": "eng-sample.csv"
+    },
+    {
+      "id": "eng-jhs_all_words",
+      "name": "中学英単語",
+      "subject": "英語",
+      "file": "Juniour_High_School_EnglishWords.csv",
+      "columns": {
+        "question": "Japanese",
+        "answer": "English"
+      }
+    }
   ]
 }
