@@ -33,7 +33,7 @@
     settings: Object.assign({}, DEF, store.get('settings', {})),
     log: store.get('log', {}),
     session: store.get('session', null),
-    view: 'home'
+    view: 'home', errors: []
   };
   const saveProgress = () => store.set('progress', S.progress);
   const saveSettings = () => store.set('settings', S.settings);
@@ -58,30 +58,54 @@
     return rows.filter(r => r.some(x => x.trim() !== ''));
   }
   const H = {
-    q: ['question', 'q', '問題', '用法', 'prompt'], a: ['answer', 'a', '答え', '解答', '答'],
+    q: ['question', 'q', '問題', '用法', '用例', '例文', 'prompt', '意味', '日本語', 'meaning'], a: ['answer', 'a', '答え', '解答', '答', '単語', '英単語', 'word'],
     alt: ['alt', '別解', 'answers'], hint: ['hint', 'ヒント'], note: ['note', '補足', '解説', 'メモ'], id: ['id']
   };
-  function buildCards(rows, deckId) {
+  function buildCards(rows, deckId, cfg = {}) {
     if (!rows.length) return [];
-    const lower = rows[0].map(x => x.trim().toLowerCase());
+    const hdr = rows[0].map(x => x.trim()), lower = hdr.map(x => x.toLowerCase());
     const find = names => lower.findIndex(x => names.includes(x));
+    const spec = cfg.columns || null;
     let map, body = rows;
-    if (find(H.q) >= 0 && find(H.a) >= 0) { map = { q: find(H.q), a: find(H.a), alt: find(H.alt), hint: find(H.hint), note: find(H.note), id: find(H.id) }; body = rows.slice(1); }
-    else map = { q: 0, a: 1, hint: 2, note: 3, alt: -1, id: -1 };
+    if (spec) {
+      // data/index.json の "columns" による明示指定（列名 or 列番号(1始まり)、配列で複数列も可）
+      const hasHeader = cfg.header !== false;
+      const resolve = (v, key) => {
+        if (v === undefined || v === null || v === '') return [];
+        return [].concat(v).map(x => {
+          if (typeof x === 'number') return x - 1;
+          const k = lower.indexOf(String(x).trim().toLowerCase());
+          if (k < 0) throw new Error('列「' + x + '」(' + key + ')が見つかりません');
+          return k;
+        });
+      };
+      map = { q: resolve(spec.question, 'question'), a: resolve(spec.answer, 'answer'), alt: resolve(spec.alt, 'alt'), hint: resolve(spec.hint, 'hint'), note: resolve(spec.note, 'note'), id: resolve(spec.id, 'id') };
+      if (!map.q.length || !map.a.length) throw new Error('columns には question と answer の指定が必要です');
+      if (hasHeader) body = rows.slice(1);
+    } else {
+      let m;
+      if (find(H.q) >= 0 && find(H.a) >= 0) { m = { q: find(H.q), a: find(H.a), alt: find(H.alt), hint: find(H.hint), note: find(H.note), id: find(H.id) }; body = rows.slice(1); }
+      else m = { q: 0, a: 1, hint: 2, note: 3, alt: -1, id: -1 };
+      const arr = i => (i >= 0 ? [i] : []);
+      map = { q: arr(m.q), a: arr(m.a), alt: arr(m.alt), hint: arr(m.hint), note: arr(m.note), id: arr(m.id) };
+    }
     const seen = new Set(), out = [];
     for (const r of body) {
-      const g = i => (i >= 0 && r[i] !== undefined ? r[i].trim() : '');
-      const q = g(map.q), aRaw = g(map.a);
-      if (!q || !aRaw) continue;
-      const answers = [...aRaw.split('|'), ...g(map.alt).split('|')].map(x => x.trim()).filter(Boolean);
-      let id = deckId + ':' + (g(map.id) || hash(q + '\u0001' + answers[0]));
+      const vals = idxs => idxs.map(i => (r[i] !== undefined ? r[i].trim() : '')).filter(Boolean);
+      const q = vals(map.q).join('\n'), answers = [...vals(map.a), ...vals(map.alt)].flatMap(x => x.split('|')).map(x => x.trim()).filter(Boolean);
+      if (!q || !answers.length) continue;
+      let id = deckId + ':' + (vals(map.id)[0] || hash(q + '\u0001' + answers[0]));
       while (seen.has(id)) id += '_';
       seen.add(id);
-      out.push({ id, deckId, q, a: answers, hint: g(map.hint), note: g(map.note) });
+      out.push({ id, deckId, q, a: answers, hint: vals(map.hint).join(' '), note: vals(map.note).join('\n') });
     }
     return out;
   }
-  async function fetchText(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.text(); }
+  async function fetchText(u) {
+    const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status);
+    const buf = await r.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('shift_jis').decode(buf); } // Excel(Shift-JIS)のCSVにも対応
+  }
   async function loadBuiltin() {
     try {
       const idx = JSON.parse(await fetchText('data/index.json'));
@@ -92,9 +116,9 @@
           let cards;
           if (/\.json$/i.test(d.file)) {
             cards = JSON.parse(t).map((x, i) => ({ id: d.id + ':' + (x.id || hash(x.q + x.a)), deckId: d.id, q: x.q, a: [].concat(x.a, x.alt || []).filter(Boolean), hint: x.hint || '', note: x.note || '' }));
-          } else cards = buildCards(parseCSV(t), d.id);
+          } else cards = buildCards(parseCSV(t), d.id, { columns: d.columns, header: d.header });
           out.push({ id: d.id, name: d.name, subject: d.subject || '', user: false, cards });
-        } catch (e) { console.warn('deck load failed', d, e); }
+        } catch (e) { console.warn('deck load failed', d, e); S.errors.push(d.name + ': ' + e.message); }
       }
       store.set('deckcache', out);
       return out;
@@ -139,7 +163,7 @@
     const p = S.progress[card.id] || { s: 0, d: today, n: 0, c: 0, w: 0, l: 0 };
     p.n++;
     if (ok) { p.c++; p.s = Math.min(p.s + 1, IV.length); p.d = addDays(today, IV[p.s - 1]); }
-    else { p.w++; if (p.n > 1) p.l++; p.s = Math.floor(p.s / 2); p.d = addDays(today, 1); }
+    else { p.w++; p.lw = today; if (p.n > 1) p.l++; p.s = Math.floor(p.s / 2); p.d = addDays(today, 1); }
     p.t = today;
     S.progress[card.id] = p;
   }
@@ -320,7 +344,8 @@
     const v = S.view;
     document.body.dataset.view = v;
     $('#nav').style.display = (v === 'session' || v === 'summary') ? 'none' : '';
-    ({ home, stats, settings, session: sessionView, summary })[v]();
+    app().onclick = null; app().onchange = null;
+    ({ home, stats, wrong: wrongView, settings, session: sessionView, summary })[v]();
     $('#nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
     window.scrollTo(0, 0);
   }
@@ -328,9 +353,10 @@
     const I = {
       home: '<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
       stats: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+      wrong: '<path d="M6 4h12v16H6z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>',
       settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
     };
-    const L = { home: 'ホーム', stats: '進捗', settings: '設定' };
+    const L = { home: 'ホーム', stats: '進捗', wrong: '間違い', settings: '設定' };
     $('#nav').innerHTML = Object.keys(I).map(k => `<button data-v="${k}"><svg viewBox="0 0 24 24">${I[k]}</svg>${L[k]}</button>`).join('');
     $('#nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.view = b.dataset.v; render(); } });
   }
@@ -343,6 +369,7 @@
     const tl = S.log[today] || { a: 0 };
     const mastered = Object.entries(S.progress).filter(([id, v]) => S.cards.has(id) && v.s >= MASTER).length;
     let main;
+    const errBox = S.errors.length ? `<div class="card" style="margin-top:14px;border-color:var(--bad)"><b style="color:var(--bad)">教材を読み込めません</b><div class="help">${S.errors.map(esc).join('<br>')}</div></div>` : '';
     if (!activeCards().length) {
       main = `<div class="card empty">教材がありません。<br>「設定」から教材を追加してください。</div>`;
     } else {
@@ -361,6 +388,7 @@
         <div class="chip"><b>${tl.a}</b><span>今日の回答</span></div>
         <div class="chip"><b>${mastered}</b><span>定着</span></div>
       </div>
+      ${errBox}
       <div class="theme-tag">TODAY'S TONE · ${esc(TH.n)}</div></section>`;
     const st = $('#start'); if (st) st.onclick = () => { if (inProg) { S.view = 'session'; render(); } else startSession(); };
     const ex = $('#extra'); if (ex) ex.onclick = startSession;
@@ -483,6 +511,42 @@
       <h2>これからの復習予定</h2><div class="card"><div class="bars">${up.map((n, i) => `<div><span>${n || ''}</span><i style="height:${n / upMax * 80}%"></i><span>${i ? '+' + i : '今日'}</span></div>`).join('')}</div></div>
       <h2>教材ごとの定着</h2>${deckRows}
       <h2>苦手な問題</h2><div class="list">${weak.length ? weak.map(([id, v]) => { const c = S.cards.get(id); return `<div class="li"><span>${nl(c.q)}</span><b>${esc(c.a[0])}<br><span class="muted" style="font-weight:400">誤答${v.w}回</span></b></div>`; }).join('') : '<div class="li"><span>まだ間違えた問題はありません</span></div>'}</div></section>`;
+  }
+
+  /* ---------- 間違い一覧（教科別） ---------- */
+  const WF = { subject: 'all', sort: 'count', only: false };
+  function wrongView() {
+    const deckOf = c => S.decks.find(d => d.id === c.deckId) || {};
+    const all = Object.entries(S.progress).filter(([id, v]) => S.cards.has(id) && v.w > 0)
+      .map(([id, v]) => { const c = S.cards.get(id), d = deckOf(c); return { c, v, sub: d.subject || 'その他', deck: d.name || '' }; });
+    const subs = uniq(all.map(x => x.sub));
+    if (WF.subject !== 'all' && !subs.includes(WF.subject)) WF.subject = 'all';
+    let list = all.filter(x => WF.subject === 'all' || x.sub === WF.subject);
+    if (WF.only) list = list.filter(x => x.v.s < MASTER);
+    list.sort(WF.sort === 'count' ? (a, b) => b.v.w - a.v.w || a.c.q.localeCompare(b.c.q)
+      : (a, b) => (b.v.lw || b.v.t || '').localeCompare(a.v.lw || a.v.t || ''));
+    const chip = (k, label, on, n) => `<button class="fchip ${on ? 'on' : ''}" data-wf="${k}">${esc(label)}${n !== undefined ? ` <b>${n}</b>` : ''}</button>`;
+    const item = x => {
+      const done = x.v.s >= MASTER;
+      return `<div class="wi"><div class="wq">${nl(x.c.q)}</div><div class="wa">${esc(x.c.a[0])}</div>
+        ${x.c.a.length > 1 ? `<div class="wm">別解: ${esc(x.c.a.slice(1).join(' / '))}</div>` : ''}
+        <div class="wm">誤答 <b>${x.v.w}</b>回 ・ 正答 <b>${x.v.c}</b>回${x.v.lw ? ' ・ 最終ミス ' + esc(x.v.lw.slice(5).replace('-', '/')) : ''}</div>
+        <div class="wm"><span class="badge ${done ? 'good' : ''}">${done ? '定着済み' : '要復習'}</span> 次回 ${esc(x.v.d.slice(5).replace('-', '/'))}${x.c.note ? '<br>' + nl(x.c.note) : ''}</div></div>`;
+    };
+    let body;
+    if (!list.length) body = `<div class="card empty">${all.length ? '条件に合う問題はありません' : 'まだ間違えた問題はありません'}</div>`;
+    else if (WF.subject === 'all') body = uniq(list.map(x => x.sub)).map(sub => { const g = list.filter(x => x.sub === sub); return `<h2>${esc(sub)}（${g.length}）</h2><div class="wlist">${g.map(item).join('')}</div>`; }).join('');
+    else body = `<div class="wlist" style="margin-top:14px">${list.map(item).join('')}</div>`;
+    app().innerHTML = `<section><div class="brand"><span class="logo">MISTAKES</span><span class="date">${all.length}語</span></div>
+      <div class="fchips" style="margin-top:16px">${chip('s:all', 'すべて', WF.subject === 'all', all.length)}${subs.map(sb => chip('s:' + sb, sb, WF.subject === sb, all.filter(x => x.sub === sb).length)).join('')}</div>
+      <div class="fchips">${chip('o:count', '誤答が多い順', WF.sort === 'count')}${chip('o:recent', '最近ミスした順', WF.sort === 'recent')}${chip('only', '要復習のみ', WF.only)}</div>
+      ${body}</section>`;
+    app().onclick = e => {
+      const b = e.target.closest('[data-wf]'); if (!b) return;
+      const k = b.dataset.wf;
+      if (k === 'only') WF.only = !WF.only; else if (k.startsWith('s:')) WF.subject = k.slice(2); else WF.sort = k.slice(2);
+      const y = window.scrollY; wrongView(); window.scrollTo(0, y);
+    };
   }
 
   /* ---------- 設定 ---------- */

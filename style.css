@@ -31,7 +31,7 @@ h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute
 /* nav */
 #nav{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 12px);display:flex;gap:4px;padding:6px;
   background:var(--card);border:1px solid var(--card-line);border-radius:999px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 10px 30px rgba(0,0,0,.18)}
-#nav button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:88px;padding:8px 10px;border-radius:999px;font-size:11px;color:var(--muted);transition:.2s}
+#nav button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;padding:8px 10px;border-radius:999px;font-size:11px;color:var(--muted);transition:.2s}
 #nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #nav button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on)}
 
@@ -146,3 +146,17 @@ textarea.field{min-height:84px;resize:vertical;font-size:14px}
   *{animation:none!important;transition:none!important}
 }
 body.calm *{animation:none!important}
+
+/* mistakes */
+.fchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fchip{padding:8px 14px;border-radius:99px;background:var(--card);border:1px solid var(--card-line);font-size:13px}
+.fchip b{opacity:.7;font-weight:600;margin-left:2px}
+.fchip.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on);border-color:transparent}
+.wlist{display:flex;flex-direction:column;gap:10px}
+.wi{background:var(--card);border:1px solid var(--card-line);border-radius:18px;padding:14px 16px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.wq{font-size:14px;line-height:1.55;color:var(--muted);word-break:break-word}
+.wa{font-size:22px;font-weight:700;margin:4px 0;word-break:break-word}
+.wm{font-size:12px;color:var(--muted);line-height:1.7}
+.wm b{color:var(--ink)}
+.badge{display:inline-block;padding:1px 9px;border-radius:99px;border:1px solid var(--bad);color:var(--bad);font-size:11px;margin-right:4px}
+.badge.good{border-color:var(--good);color:var(--good)}
