@@ -304,6 +304,49 @@
     stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
   };
 
+  /* ---------- 演出（幾何学のバースト。コンパクト） ---------- */
+  const FX = {
+    cv: null, c: null, items: [], raf: 0, w: 0, h: 0,
+    init() {
+      this.cv = $('#fx'); this.c = this.cv.getContext('2d');
+      const rs = () => { const d = Math.min(window.devicePixelRatio || 1, 2); this.w = innerWidth; this.h = innerHeight; this.cv.width = this.w * d; this.cv.height = this.h * d; this.c.setTransform(d, 0, 0, d, 0, 0); };
+      addEventListener('resize', rs); rs();
+    },
+    on() { return !BG.calm(); },
+    col() { return { a: TH.ac, b: TH.ac2, bad: getComputedStyle(document.body).getPropertyValue('--bad').trim() || '#ff6b8a' }; },
+    push(o) { o.born = performance.now() + (o.delay || 0); this.items.push(o); if (!this.raf) this.raf = requestAnimationFrame(t => this.frame(t)); },
+    poly(x, y, r, n, rot) { const c = this.c; c.beginPath(); for (let i = 0; i < n; i++) { const a = rot + i * P2 / n, px = x + r * Math.cos(a), py = y + r * Math.sin(a); i ? c.lineTo(px, py) : c.moveTo(px, py); } c.closePath(); },
+    frame(now) {
+      const c = this.c; c.clearRect(0, 0, this.w, this.h);
+      this.items = this.items.filter(o => now - o.born < o.life);
+      for (const o of this.items) {
+        if (now < o.born) continue;
+        const t = (now - o.born) / o.life, e = 1 - Math.pow(1 - t, 3);
+        c.globalAlpha = Math.max(0, 1 - t) * (o.alpha || 1);
+        if (o.k === 'ring') { c.strokeStyle = o.col; c.lineWidth = o.lw || 1.6; this.poly(o.x, o.y, o.r0 + (o.r1 - o.r0) * e, o.n, o.rot + (o.spin || 0) * e); c.stroke(); }
+        else { c.fillStyle = c.strokeStyle = o.col; c.lineWidth = 1.4; this.poly(o.x + o.vx * e, o.y + o.vy * e + (o.g || 0) * t * t, o.s * (1 - .4 * t), o.n, o.rot + o.vr * e); o.fill ? c.fill() : c.stroke(); }
+      }
+      c.globalAlpha = 1;
+      if (this.items.length) this.raf = requestAnimationFrame(t => this.frame(t)); else { this.raf = 0; c.clearRect(0, 0, this.w, this.h); }
+    },
+    result(ok, x, y) {
+      if (!this.on()) return; const k = this.col();
+      if (ok) {
+        this.push({ k: 'ring', x, y, r0: 8, r1: 64, n: 6, rot: 0, spin: .6, col: k.a, life: 650, lw: 2 });
+        this.push({ k: 'ring', x, y, r0: 4, r1: 38, n: 3, rot: -Math.PI / 2, spin: -.8, col: k.b, life: 520, delay: 60 });
+        for (let i = 0; i < 8; i++) { const a = i * P2 / 8 + .2, d = 52 + Math.random() * 30; this.push({ k: 'p', x, y, vx: Math.cos(a) * d, vy: Math.sin(a) * d, s: 5 + Math.random() * 3, n: i % 2 ? 3 : 4, rot: Math.random() * 6, vr: (Math.random() - .5) * 5, col: i % 2 ? k.a : k.b, fill: true, life: 620 + Math.random() * 120 }); }
+      } else {
+        this.push({ k: 'ring', x, y, r0: 34, r1: 10, n: 4, rot: Math.PI / 4, col: k.bad, life: 440, alpha: .85 });
+        for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; this.push({ k: 'p', x, y, vx: Math.cos(a) * 26, vy: Math.sin(a) * 26, g: 34, s: 4, n: 3, rot: i, vr: 2, col: k.bad, life: 480, alpha: .8 }); }
+      }
+    },
+    big(scale = 1) {
+      if (!this.on()) return; const k = this.col(), x = this.w / 2, y = this.h * .4;
+      [0, 140, 280].forEach((d, i) => this.push({ k: 'ring', x, y, r0: 10, r1: (110 + i * 46) * scale, n: 6, rot: i * .3, spin: i % 2 ? -1 : 1, col: i % 2 ? k.b : k.a, life: 1000, delay: d, lw: 2 }));
+      for (let i = 0; i < 16; i++) { const a = i * P2 / 16, d = (90 + (i % 3) * 38) * scale; this.push({ k: 'p', x, y, vx: Math.cos(a) * d, vy: Math.sin(a) * d, s: 6 + (i % 2) * 3, n: i % 2 ? 3 : 4, rot: i, vr: 3 * (i % 2 ? 1 : -1), col: i % 2 ? k.a : k.b, fill: i % 3 === 0, life: 900, delay: 60 }); }
+    }
+  };
+
   /* ---------- セッション ---------- */
   const ORDER = ['learn', 'newtest', 'review', 'retry', 'done'];
   const PHASE = { learn: '新規の暗記', newtest: '新規テスト', review: '復習', retry: '間違えた問題のやり直し' };
@@ -329,9 +372,10 @@
     enterPhase('learn'); S.view = 'session'; render();
   }
   function advancePhase() {
-    const s = S.session; enterPhase(ORDER[ORDER.indexOf(s.phase) + 1]);
+    const s = S.session, prev = s.phase; enterPhase(ORDER[ORDER.indexOf(s.phase) + 1]);
     if (s.phase === 'done') { S.view = 'summary'; }
     render();
+    if (prev !== 'learn') FX.big(s.phase === 'done' ? 1 : .65);
   }
   function logAnswer(ok, isNew) {
     const d = dayKey(), l = S.log[d] || (S.log[d] = { a: 0, c: 0, n: 0 });
@@ -371,7 +415,7 @@
     let main;
     const errBox = S.errors.length ? `<div class="card" style="margin-top:14px;border-color:var(--bad)"><b style="color:var(--bad)">教材を読み込めません</b><div class="help">${S.errors.map(esc).join('<br>')}</div></div>` : '';
     if (!activeCards().length) {
-      main = `<div class="card empty">教材がありません。<br>「設定」から教材を追加してください。</div>`;
+      main = `<div class="card empty">${S.decks.length ? '下の一覧から教材を選んでください。' : '教材がありません。<br>「設定」から教材を追加してください。'}</div>`;
     } else {
       let label = 'はじめる', sub = `新規 ${p.newCards.length} ・ 復習 ${p.due.length}`, dis = false;
       if (inProg) { label = '続きから'; sub = `${PHASE[s.phase]} ${Math.min(s.idx + 1, s.queue.length)}/${s.queue.length}`; }
@@ -380,9 +424,16 @@
       main = `<div class="hero"><button class="start" id="start" ${dis ? 'disabled' : ''}><span class="start-ring"></span><span class="start-ring r2"></span><b>${label}</b><small>${sub}</small></button>
         ${done && (p.newCards.length || p.due.length) ? `<button class="sub-btn" id="extra">追加で学習する（新規 ${p.newCards.length} ・ 復習 ${p.due.length}）</button>` : ''}</div>`;
     }
+    const locked = !!inProg;
+    const deckList = S.decks.length ? `<h2>教材</h2><div class="decks${locked ? ' locked' : ''}">${S.decks.map(d => {
+      const on = !S.settings.disabled.includes(d.id);
+      const nw = d.cards.filter(c => !S.progress[c.id]).length, du = d.cards.filter(c => S.progress[c.id] && S.progress[c.id].d <= today).length;
+      return `<button class="deck${on ? ' on' : ''}" data-deckpick="${esc(d.id)}" ${locked ? 'disabled' : ''}><span class="chk"></span><span class="dn"><b>${esc(d.name)}</b><small>${esc(d.subject || '教材')} ・ 未学習 ${nw} ・ 復習 ${du}</small></span></button>`;
+    }).join('')}</div>${locked ? '<p class="help" style="text-align:center">学習の途中は変更できません。終えると選び直せます。</p>' : ''}` : '';
     app().innerHTML = `<section>
       <div class="brand"><span class="logo">ELPIS</span><span class="date">${dateLabel(today)}</span></div>
       ${main}
+      ${deckList}
       <div class="chips">
         <div class="chip"><b>${calcStreak()}</b><span>連続日数</span></div>
         <div class="chip"><b>${tl.a}</b><span>今日の回答</span></div>
@@ -392,6 +443,14 @@
       <div class="theme-tag">TODAY'S TONE · ${esc(TH.n)}</div></section>`;
     const st = $('#start'); if (st) st.onclick = () => { if (inProg) { S.view = 'session'; render(); } else startSession(); };
     const ex = $('#extra'); if (ex) ex.onclick = startSession;
+    app().onclick = e => { const b = e.target.closest('[data-deckpick]'); if (b && !b.disabled) toggleDeck(b.dataset.deckpick); };
+  }
+
+  function toggleDeck(id) {
+    const dis = S.settings.disabled;
+    if (!dis.includes(id)) { if (enabledDecks().length <= 1) { toast('教材をひとつは選んでください'); return; } S.settings.disabled = [...dis, id]; }
+    else S.settings.disabled = dis.filter(x => x !== id);
+    saveSettings(); const y = window.scrollY; home(); window.scrollTo(0, y);
   }
 
   /* ---------- セッション画面 ---------- */
@@ -471,6 +530,7 @@
       ${c.note ? `<div class="note">${nl(c.note)}</div>` : ''}
       ${!r.ok && firstTry ? '<span class="later">この後もう一度出題します</span>' : ''}`;
     $('#go').textContent = '次へ'; $('#giveup').style.display = 'none';
+    { const mk = $('#fb .mark').getBoundingClientRect(), cr = qc.getBoundingClientRect(); FX.result(r.ok, cr.left + cr.width / 2, mk.top + mk.height / 2); }
     const last = s.idx >= s.queue.length - 1;
     if (r.ok && S.settings.autoAdvance && !c.note && !last) autoT = setTimeout(() => { if (mode === 'fb') next(); }, 1100);
   }
@@ -640,7 +700,7 @@
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { applyTheme(); if (S.view === 'home') render(); } });
   async function boot() {
-    buildNav(); BG.init(); applyTheme();
+    buildNav(); BG.init(); FX.init(); applyTheme();
     S.builtin = await loadBuiltin(); rebuildDecks();
     render();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
