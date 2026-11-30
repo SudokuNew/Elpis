@@ -6,7 +6,8 @@
   --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);
 }
 body:not(.dark){--card:rgba(255,255,255,.62);--card-line:rgba(0,0,0,.08);--field:rgba(255,255,255,.8);--good:#1e9e5a;--bad:#d6335a}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html{-webkit-text-size-adjust:100%}
 html,body{margin:0;min-height:100%}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
@@ -178,3 +179,10 @@ body.calm *{animation:none!important}
 .q-card.ng{animation:nudge .35s both}
 @keyframes pop{40%{transform:scale(1.015)}}
 @keyframes nudge{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+
+.skip{display:block;margin:18px auto 0;padding:10px 16px;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:4px}
+
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.seg button{position:relative;padding:11px 4px;border-radius:14px;background:var(--field);border:1px solid var(--card-line);font-size:14px}
+.seg button i{display:block;font-style:normal;font-size:10px;opacity:.7;margin-top:1px}
+.seg button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on);border-color:transparent;font-weight:600}

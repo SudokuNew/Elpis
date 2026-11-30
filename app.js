@@ -26,7 +26,7 @@
   function dateLabel(key) { const [y, m, d] = key.split('-').map(Number); return m + '月' + d + '日（' + WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] + '）'; }
 
   /* ---------- state ---------- */
-  const DEF = { newPerDay: 10, reviewCap: 60, caseSensitive: false, showLength: false, autoAdvance: true, reduceMotion: false, theme: 'auto', disabled: [] };
+  const DEF = { newPerDay: 10, reviewCap: 60, caseSensitive: false, showLength: false, autoAdvance: true, autoDelay: 1100, shuffle: true, skipLearn: false, reduceMotion: false, theme: 'auto', disabled: [] };
   const S = {
     builtin: [], decks: [], cards: new Map(),
     progress: store.get('progress', {}),
@@ -354,10 +354,10 @@
     const s = S.session;
     for (; ;) {
       s.phase = ph; s.idx = 0;
-      if (ph === 'learn') s.queue = s.newIds.slice();
-      else if (ph === 'newtest') s.queue = shuffle(s.newIds);
+      if (ph === 'learn') s.queue = S.settings.skipLearn ? [] : s.newIds.slice();
+      else if (ph === 'newtest') s.queue = S.settings.shuffle ? shuffle(s.newIds) : s.newIds.slice();
       else if (ph === 'review') s.queue = s.reviewIds.slice();
-      else if (ph === 'retry') s.queue = uniq(s.wrong);
+      else if (ph === 'retry') s.queue = S.settings.shuffle ? shuffle(uniq(s.wrong)) : uniq(s.wrong);
       else s.queue = [];
       s.queue = s.queue.filter(id => S.cards.has(id));
       if (ph === 'done' || s.queue.length) break;
@@ -368,7 +368,7 @@
   function startSession() {
     const p = plan();
     if (!p.newCards.length && !p.due.length) { toast('今日の分はありません'); return; }
-    S.session = { date: dayKey(), newIds: p.newCards.map(c => c.id), reviewIds: shuffle(p.due).map(c => c.id), wrong: [], first: {}, phase: '', queue: [], idx: 0, rAns: 0 };
+    S.session = { date: dayKey(), newIds: p.newCards.map(c => c.id), reviewIds: (S.settings.shuffle ? shuffle(p.due) : p.due).map(c => c.id), wrong: [], first: {}, phase: '', queue: [], idx: 0, rAns: 0 };
     enterPhase('learn'); S.view = 'session'; render();
   }
   function advancePhase() {
@@ -465,7 +465,8 @@
   function learnView() {
     const s = S.session;
     app().innerHTML = `<div class="session">${topBar()}<div id="lc"></div>
-      <div class="row"><button class="ghost small" id="prev">前へ</button><button class="primary" id="next"></button></div></div>`;
+      <div class="row"><button class="ghost small" id="prev">前へ</button><button class="primary" id="next"></button></div>
+      <button class="skip" id="skip">暗記をスキップしてテストへ</button></div>`;
     bindQuit();
     const show = () => {
       const c = curCard(); if (!c) { advancePhase(); return; }
@@ -477,6 +478,7 @@
       $('#prev').style.visibility = s.idx ? 'visible' : 'hidden';
     };
     $('#next').onclick = () => { s.idx++; saveSession(); if (s.idx >= s.queue.length) advancePhase(); else show(); };
+    $('#skip').onclick = () => advancePhase();
     $('#prev').onclick = () => { if (s.idx > 0) { s.idx--; saveSession(); show(); } };
     show();
   }
@@ -532,7 +534,10 @@
     $('#go').textContent = '次へ'; $('#giveup').style.display = 'none';
     { const mk = $('#fb .mark').getBoundingClientRect(), cr = qc.getBoundingClientRect(); FX.result(r.ok, cr.left + cr.width / 2, mk.top + mk.height / 2); }
     const last = s.idx >= s.queue.length - 1;
-    if (r.ok && S.settings.autoAdvance && !c.note && !last) autoT = setTimeout(() => { if (mode === 'fb') next(); }, 1100);
+    if (r.ok && S.settings.autoAdvance && !c.note && !last) {
+      const d = Number(S.settings.autoDelay);
+      if (d > 0) autoT = setTimeout(() => { if (mode === 'fb') next(); }, d); else next();
+    }
   }
   function next() { clearTimeout(autoT); const s = S.session; s.idx++; saveSession(); showQ(); }
 
@@ -623,7 +628,11 @@
         ${stepper('reviewCap', '1日の復習上限', 10, 300, 10, '超えた分は翌日以降に持ち越し')}
         ${sw('caseSensitive', '大文字小文字を区別', '通常はオフ')}
         ${sw('showLength', '文字数をヒント表示')}
+        ${sw('shuffle', '出題順をシャッフル', 'オフなら教材の順番どおり（復習は期限が古い順）')}
+        ${sw('skipLearn', '暗記フェーズを省略', '新規もいきなりテストから始めます')}
         ${sw('autoAdvance', '正解時に自動で次へ')}
+        <div class="set-row" style="display:block"><div>次の問題までの待ち時間<small>正解のあと、自動で進むまでの時間</small></div>
+          <div class="seg" id="delaySeg">${[[0, '即時'], [300, '0.3秒'], [600, '0.6秒'], [1100, '1.1秒']].map(([v, l]) => `<button data-delay="${v}" class="${Number(st.autoDelay) === v ? 'on' : ''}">${l}${v === 1100 ? '<i>標準</i>' : ''}</button>`).join('')}</div></div>
       </div>
       <h2>デザイン</h2><div class="card">
         ${sw('reduceMotion', '背景の動きを止める')}
@@ -655,6 +664,7 @@
       const b = e.target.closest('button'); if (!b) return;
       const sp = b.closest('.stepper');
       if (sp) { const k = sp.dataset.k, v = Math.max(+sp.dataset.min, Math.min(+sp.dataset.max, S.settings[k] + (+b.dataset.d) * (+sp.dataset.step))); S.settings[k] = v; saveSettings(); sp.querySelector('b').textContent = v; return; }
+      if (b.dataset.delay !== undefined) { S.settings.autoDelay = Number(b.dataset.delay); saveSettings(); $('#delaySeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }
       if (b.dataset.theme !== undefined) { S.settings.theme = b.dataset.theme; saveSettings(); applyTheme(); render(); return; }
       if (b.dataset.reset) { if (confirm('この教材の学習進捗をすべて消します。よろしいですか？')) { S.cards.forEach((c, id) => { if (c.deckId === b.dataset.reset) delete S.progress[id]; }); saveProgress(); toast('リセットしました'); } return; }
       if (b.dataset.del) { if (confirm('この教材を削除します。よろしいですか？')) { store.set('userdecks', store.get('userdecks', []).filter(u => u.id !== b.dataset.del)); S.cards.forEach((c, id) => { if (c.deckId === b.dataset.del) delete S.progress[id]; }); saveProgress(); rebuildDecks(); render(); } return; }
@@ -698,6 +708,7 @@
     if (e.key !== 'Enter' || S.view !== 'session' || e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'TEXTAREA') return;
     if (S.session.phase === 'learn') $('#next').click(); else if (mode === 'fb') next();
   });
+  document.addEventListener('gesturestart', e => e.preventDefault()); // iOSのピンチ拡大を無効化
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { applyTheme(); if (S.view === 'home') render(); } });
   async function boot() {
     buildNav(); BG.init(); FX.init(); applyTheme();
