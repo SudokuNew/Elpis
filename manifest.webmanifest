@@ -1,0 +1,17 @@
+{
+  "name": "Elpis",
+  "short_name": "Elpis",
+  "description": "中学生範囲の暗記を、書いて・確かめて・忘却曲線で定着させる学習アプリ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0e2e",
+  "theme_color": "#0a0e2e",
+  "lang": "ja",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

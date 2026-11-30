@@ -1,0 +1,5 @@
+{
+  "decks": [
+    { "id": "eng-sample", "name": "英単語（サンプル）", "subject": "英語", "file": "eng-sample.csv" }
+  ]
+}
