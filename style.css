@@ -186,3 +186,30 @@ body.calm *{animation:none!important}
 .seg button{position:relative;padding:11px 4px;border-radius:14px;background:var(--field);border:1px solid var(--card-line);font-size:14px}
 .seg button i{display:block;font-style:normal;font-size:10px;opacity:.7;margin-top:1px}
 .seg button.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on);border-color:transparent;font-weight:600}
+
+/* custom keyboard */
+.kb{position:fixed;z-index:6;left:0;right:0;bottom:0;display:none;padding:10px 6px calc(var(--safe-b) + 8px);
+  background:var(--card);border-top:1px solid var(--card-line);backdrop-filter:blur(26px) saturate(1.2);-webkit-backdrop-filter:blur(26px) saturate(1.2);
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+body:not(.dark) .kb{background:rgba(255,255,255,.78)}
+body.dark .kb{background:rgba(10,12,30,.62)}
+.kb.show{display:block}
+.kb .kr{display:flex;gap:6px;margin:0 auto 7px;max-width:560px}
+.kb .kr.r2{padding:0 5%}
+.key{flex:1 1 0;min-width:0;height:clamp(50px,7.6vh,64px);border-radius:12px;font-size:23px;font-weight:500;color:var(--ink);
+  background:var(--field);border:1px solid var(--card-line);box-shadow:0 2px 0 rgba(0,0,0,.18);touch-action:none;
+  transition:transform .06s,background .1s;display:flex;align-items:center;justify-content:center;padding:0}
+body:not(.dark) .key{background:#fff}
+.key:active{transform:translateY(2px) scale(.96);box-shadow:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on)}
+.key.wide{flex:1.5 1 0}
+.key.fn{font-size:20px}
+.key.fn.on{background:var(--accent);color:var(--on)}
+.key.space{flex:3.2 1 0;font-size:18px;color:var(--muted)}
+.key.enter{flex:2.2 1 0;font-size:17px;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on);border-color:transparent;letter-spacing:.1em}
+.kb.fb .key:not(.enter){opacity:.4}
+body.kb-on #app{padding-bottom:calc(var(--kb-h,300px) + 24px)}
+body.kb-on #go{display:none}
+body.kb-on .row .ghost.small{flex:1}
+.ans.kbin{border-color:var(--accent)}
+.ans.kbin[readonly]{opacity:1}
+.seg.three{grid-template-columns:repeat(3,1fr)}

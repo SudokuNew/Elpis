@@ -26,7 +26,7 @@
   function dateLabel(key) { const [y, m, d] = key.split('-').map(Number); return m + '月' + d + '日（' + WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] + '）'; }
 
   /* ---------- state ---------- */
-  const DEF = { newPerDay: 10, reviewCap: 60, caseSensitive: false, showLength: false, autoAdvance: true, autoDelay: 1100, shuffle: true, skipLearn: false, reduceMotion: false, theme: 'auto', disabled: [] };
+  const DEF = { newPerDay: 10, reviewCap: 60, caseSensitive: false, showLength: false, autoAdvance: true, autoDelay: 1100, kbMode: 'auto', shuffle: true, skipLearn: false, reduceMotion: false, theme: 'auto', disabled: [] };
   const S = {
     builtin: [], decks: [], cards: new Map(),
     progress: store.get('progress', {}),
@@ -347,6 +347,53 @@
     }
   };
 
+  /* ---------- オリジナル・タッチキーボード ---------- */
+  const isMobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+    || (/Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1)
+    || (window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
+  const KB = {
+    el: null, shown: false, active: false, shift: false, rep: 0, repI: 0,
+    want() { const m = S.settings.kbMode; return m === 'on' || (m !== 'off' && isMobile()); },
+    init() {
+      this.el = $('#kb');
+      const stop = () => { clearTimeout(this.rep); clearInterval(this.repI); };
+      this.el.addEventListener('pointerdown', e => {
+        const b = e.target.closest('.key'); if (!b) return;
+        e.preventDefault(); const v = b.dataset.k; this.press(v);
+        if (v === 'back') { stop(); this.rep = setTimeout(() => { this.repI = setInterval(() => this.press('back'), 70); }, 420); }
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => this.el.addEventListener(t, stop));
+      this.el.addEventListener('contextmenu', e => e.preventDefault());
+    },
+    build() {
+      const cs = S.settings.caseSensitive;
+      const k = (v, cls, label) => `<button type="button" class="key ${cls || ''}" data-k="${v}">${label || v}</button>`;
+      const L = r => [...r].map(ch => k(ch, '', this.shift ? ch.toUpperCase() : ch)).join('');
+      this.el.innerHTML = `<div class="kr">${L('qwertyuiop')}</div><div class="kr r2">${L('asdfghjkl')}</div>
+        <div class="kr">${cs ? k('shift', 'wide fn' + (this.shift ? ' on' : ''), '⇧') : ''}${L('zxcvbnm')}${k('back', 'wide fn', '⌫')}</div>
+        <div class="kr">${k(',')}${k('.')}${k('space', 'space', '␣')}${k('?')}${k('!')}${k('enter', 'enter', '決定')}</div>`;
+    },
+    show() {
+      this.active = true; this.shown = true; this.shift = false; this.build();
+      this.el.classList.add('show'); this.el.classList.remove('fb'); document.body.classList.add('kb-on');
+      requestAnimationFrame(() => document.documentElement.style.setProperty('--kb-h', this.el.offsetHeight + 'px'));
+    },
+    hide() { this.shown = false; this.active = false; clearTimeout(this.rep); clearInterval(this.repI); if (this.el) this.el.classList.remove('show'); document.body.classList.remove('kb-on'); },
+    setFb(v) { if (this.el) this.el.classList.toggle('fb', !!v); },
+    press(v) {
+      if (!this.shown || S.view !== 'session') return;
+      const a = $('#ans'); if (!a) return;
+      if (v === 'enter') { submit(false); return; }
+      if (mode === 'fb') return;
+      if (v === 'back') a.value = a.value.slice(0, -1);
+      else if (v === 'shift') { this.shift = !this.shift; this.build(); }
+      else if (a.value.length < 60) {
+        a.value += v === 'space' ? ' ' : (this.shift ? v.toUpperCase() : v);
+        if (this.shift) { this.shift = false; this.build(); }
+      }
+    }
+  };
+
   /* ---------- セッション ---------- */
   const ORDER = ['learn', 'newtest', 'review', 'retry', 'done'];
   const PHASE = { learn: '新規の暗記', newtest: '新規テスト', review: '復習', retry: '間違えた問題のやり直し' };
@@ -388,7 +435,7 @@
     const v = S.view;
     document.body.dataset.view = v;
     $('#nav').style.display = (v === 'session' || v === 'summary') ? 'none' : '';
-    app().onclick = null; app().onchange = null;
+    KB.hide(); app().onclick = null; app().onchange = null;
     ({ home, stats, wrong: wrongView, settings, session: sessionView, summary })[v]();
     $('#nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
     window.scrollTo(0, 0);
@@ -489,6 +536,7 @@
       <input id="ans" class="ans" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="答えを入力" aria-label="答え">
       <div class="row"><button class="ghost small" id="giveup">わからない</button><button class="primary" id="go">答える</button></div></div>`;
     bindQuit();
+    if (KB.want()) { KB.show(); const an = $('#ans'); an.readOnly = true; an.setAttribute('inputmode', 'none'); an.classList.add('kbin'); }
     $('#go').onclick = () => submit(false);
     $('#giveup').onclick = () => submit(true);
     $('#ans').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(false); } });
@@ -507,17 +555,18 @@
     if (S.settings.showLength) hs.push(c.a[0].length + '文字');
     $('#qh').textContent = hs.join('  ・  '); $('#qh').style.display = hs.length ? '' : 'none';
     $('#fb').innerHTML = ''; $('#fb').className = '';
-    const a = $('#ans'); a.value = ''; a.readOnly = false;
+    KB.setFb(false);
+    const a = $('#ans'); a.value = ''; a.readOnly = KB.active;
     $('#go').textContent = '答える'; $('#giveup').style.display = '';
-    setCount(); a.focus();
+    setCount(); if (!KB.active) a.focus();
   }
   function submit(giveUp) {
     if (mode === 'fb') { next(); return; }
     const s = S.session, c = curCard(), a = $('#ans');
     let r;
     if (giveUp) r = { ok: false, gave: true };
-    else { r = judge(c, a.value); if (r.empty) { a.classList.remove('shake'); void a.offsetWidth; a.classList.add('shake'); a.focus(); return; } }
-    mode = 'fb'; lastInput = a.value.trim(); a.readOnly = true;
+    else { r = judge(c, a.value); if (r.empty) { a.classList.remove('shake'); void a.offsetWidth; a.classList.add('shake'); if (!KB.active) a.focus(); return; } }
+    mode = 'fb'; KB.setFb(true); lastInput = a.value.trim(); a.readOnly = true;
     const firstTry = s.phase === 'newtest' || s.phase === 'review';
     if (firstTry) { s.first[c.id] = r.ok; applyFirst(c, r.ok); saveProgress(); if (!r.ok) s.wrong.push(c.id); }
     else { s.rAns = (s.rAns || 0) + 1; if (!r.ok) s.queue.push(c.id); }
@@ -628,6 +677,8 @@
         ${stepper('reviewCap', '1日の復習上限', 10, 300, 10, '超えた分は翌日以降に持ち越し')}
         ${sw('caseSensitive', '大文字小文字を区別', '通常はオフ')}
         ${sw('showLength', '文字数をヒント表示')}
+        <div class="set-row" style="display:block"><div>タッチキーボード<small>自動: iPhone・iPadなどでは表示、PCでは非表示</small></div>
+          <div class="seg three" id="kbSeg">${[['auto', '自動'], ['on', '常に表示'], ['off', '表示しない']].map(([v, l]) => `<button data-kbmode="${v}" class="${st.kbMode === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
         ${sw('shuffle', '出題順をシャッフル', 'オフなら教材の順番どおり（復習は期限が古い順）')}
         ${sw('skipLearn', '暗記フェーズを省略', '新規もいきなりテストから始めます')}
         ${sw('autoAdvance', '正解時に自動で次へ')}
@@ -664,6 +715,7 @@
       const b = e.target.closest('button'); if (!b) return;
       const sp = b.closest('.stepper');
       if (sp) { const k = sp.dataset.k, v = Math.max(+sp.dataset.min, Math.min(+sp.dataset.max, S.settings[k] + (+b.dataset.d) * (+sp.dataset.step))); S.settings[k] = v; saveSettings(); sp.querySelector('b').textContent = v; return; }
+      if (b.dataset.kbmode) { S.settings.kbMode = b.dataset.kbmode; saveSettings(); $('#kbSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }
       if (b.dataset.delay !== undefined) { S.settings.autoDelay = Number(b.dataset.delay); saveSettings(); $('#delaySeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }
       if (b.dataset.theme !== undefined) { S.settings.theme = b.dataset.theme; saveSettings(); applyTheme(); render(); return; }
       if (b.dataset.reset) { if (confirm('この教材の学習進捗をすべて消します。よろしいですか？')) { S.cards.forEach((c, id) => { if (c.deckId === b.dataset.reset) delete S.progress[id]; }); saveProgress(); toast('リセットしました'); } return; }
@@ -706,12 +758,18 @@
   /* ---------- 起動 ---------- */
   document.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || S.view !== 'session' || e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'TEXTAREA') return;
-    if (S.session.phase === 'learn') $('#next').click(); else if (mode === 'fb') next();
+    if (S.session.phase === 'learn') $('#next').click(); else if (mode === 'fb') next(); else if (KB.shown) submit(false);
+  });
+  document.addEventListener('keydown', e => { // 物理キーボードでもキーボード表示中は入力できる
+    if (!KB.shown || S.view !== 'session' || !S.session || S.session.phase === 'learn' || e.metaKey || e.ctrlKey || e.altKey) return;
+    let v = null;
+    if (e.key === 'Backspace') v = 'back'; else if (e.key === ' ') v = 'space'; else if (/^[a-zA-Z,.?!]$/.test(e.key)) v = e.key;
+    if (v) { e.preventDefault(); KB.press(v); }
   });
   document.addEventListener('gesturestart', e => e.preventDefault()); // iOSのピンチ拡大を無効化
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { applyTheme(); if (S.view === 'home') render(); } });
   async function boot() {
-    buildNav(); BG.init(); FX.init(); applyTheme();
+    buildNav(); BG.init(); FX.init(); KB.init(); applyTheme();
     S.builtin = await loadBuiltin(); rebuildDecks();
     render();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
