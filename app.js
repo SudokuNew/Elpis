@@ -352,7 +352,7 @@
     || (/Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1)
     || (window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
   const KB = {
-    el: null, shown: false, active: false, shift: false, rep: 0, repI: 0,
+    el: null, shown: false, active: false, shift: 0, lastShift: 0, rep: 0, repI: 0, // shift: 0=off 1=次の1文字だけ 2=ロック
     want() { const m = S.settings.kbMode; return m === 'on' || (m !== 'off' && isMobile()); },
     init() {
       this.el = $('#kb');
@@ -366,15 +366,14 @@
       this.el.addEventListener('contextmenu', e => e.preventDefault());
     },
     build() {
-      const cs = S.settings.caseSensitive;
       const k = (v, cls, label) => `<button type="button" class="key ${cls || ''}" data-k="${v}">${label || v}</button>`;
       const L = r => [...r].map(ch => k(ch, '', this.shift ? ch.toUpperCase() : ch)).join('');
       this.el.innerHTML = `<div class="kr">${L('qwertyuiop')}</div><div class="kr r2">${L('asdfghjkl')}</div>
-        <div class="kr">${cs ? k('shift', 'wide fn' + (this.shift ? ' on' : ''), '⇧') : ''}${L('zxcvbnm')}${k('back', 'wide fn', '⌫')}</div>
-        <div class="kr">${k(',')}${k('.')}${k('space', 'space', '␣')}${k('?')}${k('!')}${k('enter', 'enter', '決定')}</div>`;
+        <div class="kr">${k('shift', 'wide fn' + (this.shift ? ' on' : '') + (this.shift === 2 ? ' lock' : ''), this.shift === 2 ? '⇪' : '⇧')}${L('zxcvbnm')}${k('back', 'wide fn', '⌫')}</div>
+        <div class="kr">${k(',')}${k('.')}${k("'", '', '\'')}${k('space', 'space', '␣')}${k('?')}${k('!')}${k('enter', 'enter', '決定')}</div>`;
     },
     show() {
-      this.active = true; this.shown = true; this.shift = false; this.build();
+      this.active = true; this.shown = true; this.shift = 0; this.build();
       this.el.classList.add('show'); this.el.classList.remove('fb'); document.body.classList.add('kb-on');
       requestAnimationFrame(() => document.documentElement.style.setProperty('--kb-h', this.el.offsetHeight + 'px'));
     },
@@ -386,10 +385,14 @@
       if (v === 'enter') { submit(false); return; }
       if (mode === 'fb') return;
       if (v === 'back') a.value = a.value.slice(0, -1);
-      else if (v === 'shift') { this.shift = !this.shift; this.build(); }
+      else if (v === 'shift') { // 1回=次の1文字だけ大文字 / すばやく2回=ロック / もう一度=解除
+        const now = Date.now();
+        this.shift = this.shift === 0 ? 1 : (this.shift === 1 && now - this.lastShift < 400 ? 2 : 0);
+        this.lastShift = now; this.build();
+      }
       else if (a.value.length < 60) {
         a.value += v === 'space' ? ' ' : (this.shift ? v.toUpperCase() : v);
-        if (this.shift) { this.shift = false; this.build(); }
+        if (this.shift === 1) { this.shift = 0; this.build(); }
       }
     }
   };
@@ -675,7 +678,7 @@
       <h2>学習</h2><div class="card">
         ${stepper('newPerDay', '1日の新規数', 0, 100, 1)}
         ${stepper('reviewCap', '1日の復習上限', 10, 300, 10, '超えた分は翌日以降に持ち越し')}
-        ${sw('caseSensitive', '大文字小文字を区別', '通常はオフ')}
+        ${sw('caseSensitive', '大文字小文字を区別', 'オンなら大文字・小文字も正誤に含めます（Shiftキーで大文字入力）')}
         ${sw('showLength', '文字数をヒント表示')}
         <div class="set-row" style="display:block"><div>タッチキーボード<small>自動: iPhone・iPadなどでは表示、PCでは非表示</small></div>
           <div class="seg three" id="kbSeg">${[['auto', '自動'], ['on', '常に表示'], ['off', '表示しない']].map(([v, l]) => `<button data-kbmode="${v}" class="${st.kbMode === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
