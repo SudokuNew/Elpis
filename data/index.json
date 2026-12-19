@@ -7,10 +7,10 @@
       "file": "eng-sample.csv"
     },
     {
-      "id": "eng-jhs_all_words",
+      "id": "ENGLISH_Word_JHS",
       "name": "中学英単語",
       "subject": "英語",
-      "file": "Juniour_High_School_EnglishWords.csv",
+      "file": "ENGLISH_Word_JHS.csv",
       "columns": {
         "question": "Japanese",
         "answer": "English"
