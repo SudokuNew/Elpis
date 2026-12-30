@@ -117,7 +117,7 @@
           if (/\.json$/i.test(d.file)) {
             cards = JSON.parse(t).map((x, i) => ({ id: d.id + ':' + (x.id || hash(x.q + x.a)), deckId: d.id, q: x.q, a: [].concat(x.a, x.alt || []).filter(Boolean), hint: x.hint || '', note: x.note || '' }));
           } else cards = buildCards(parseCSV(t), d.id, { columns: d.columns, header: d.header });
-          out.push({ id: d.id, name: d.name, subject: d.subject || '', user: false, cards });
+          out.push({ id: d.id, name: d.name, subject: d.subject || '', image: d.image ? 'data/' + d.image : '', keyboard: d.keyboard === 'numeric' ? 'numeric' : 'alpha', user: false, cards });
         } catch (e) { console.warn('deck load failed', d, e); S.errors.push(d.name + ': ' + e.message); }
       }
       store.set('deckcache', out);
@@ -199,6 +199,8 @@
     { n: 'Warm Sand', dark: 0, bg: ['#f7f1e3', '#e6d5b8'], ac: '#8a4b0f', ac2: '#a61e4d', on: '#ffffff', ink: '#2e2412', mu: '#7a6643', line: '138,75,15', p: 'rings' },
     { n: 'Graphite', dark: 1, bg: ['#0f1115', '#23272f'], ac: '#22d3ee', ac2: '#818cf8', on: '#0f1115', ink: '#eceff4', mu: '#9aa3b2', line: '34,211,238', p: 'dots' }
   ];
+  // 教材の窓（画像）をテーマに馴染ませる値: [彩度, 明るさ, 色かぶりの濃さ]
+  const WIN = [[.9, .88, .12], [.62, 1.02, .26], [.75, .85, .22], [.6, 1.04, .24], [.85, 1, .1], [.7, .84, .26], [.62, 1.03, .24], [.8, .86, .18], [.55, 1, .28], [.6, .86, .18]];
   const themeIdx = () => S.settings.theme === 'auto' ? dayIndex(dayKey()) % THEMES.length : Math.min(Number(S.settings.theme) || 0, THEMES.length - 1);
   const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
   let TH = THEMES[0];
@@ -208,6 +210,8 @@
     r.setProperty('--bg1', TH.bg[0]); r.setProperty('--bg2', TH.bg[1]);
     r.setProperty('--accent', TH.ac); r.setProperty('--accent2', TH.ac2); r.setProperty('--on', TH.on);
     r.setProperty('--ink', TH.ink); r.setProperty('--muted', TH.mu); r.setProperty('--line', TH.line); r.setProperty('--glow', hexRgb(TH.ac));
+    const w = WIN[themeIdx()] || WIN[0];
+    r.setProperty('--w-sat', w[0]); r.setProperty('--w-bri', w[1]); r.setProperty('--w-tint', w[2]);
     document.body.classList.toggle('dark', !!TH.dark);
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = TH.bg[0];
     BG.glow = hexRgb(TH.ac);
@@ -352,7 +356,7 @@
     || (/Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1)
     || (window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
   const KB = {
-    el: null, shown: false, active: false, shift: 0, lastShift: 0, rep: 0, repI: 0, // shift: 0=off 1=次の1文字だけ 2=ロック
+    el: null, shown: false, active: false, layout: 'alpha', built: '', shift: 0, lastShift: 0, rep: 0, repI: 0, // shift: 0=off 1=次の1文字だけ 2=ロック
     want() { const m = S.settings.kbMode; return m === 'on' || (m !== 'off' && isMobile()); },
     init() {
       this.el = $('#kb');
@@ -366,6 +370,13 @@
       this.el.addEventListener('contextmenu', e => e.preventDefault());
     },
     build() {
+      this.built = this.layout;
+      if (this.layout === 'num') { // 数字だけ: ダイヤル式 0-9
+        const kk = (v, cls, label) => `<button type="button" class="key ${cls || ''}" data-k="${v}">${label || v}</button>`;
+        this.el.innerHTML = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9']].map(r => `<div class="kr">${r.map(x => kk(x)).join('')}</div>`).join('')
+          + `<div class="kr">${kk('back', 'fn', '⌫')}${kk('0')}${kk('enter', 'enter', '決定')}</div>`;
+        return;
+      }
       const k = (v, cls, label) => `<button type="button" class="key ${cls || ''}" data-k="${v}">${label || v}</button>`;
       const L = r => [...r].map(ch => k(ch, '', this.shift ? ch.toUpperCase() : ch)).join('');
       this.el.innerHTML = `<div class="kr">${L('qwertyuiop')}</div><div class="kr r2">${L('asdfghjkl')}</div>
@@ -373,8 +384,15 @@
         <div class="kr">${k(',')}${k('.')}${k("'", '', '\'')}${k('space', 'space', '␣')}${k('?')}${k('!')}${k('enter', 'enter', '決定')}</div>`;
     },
     show() {
-      this.active = true; this.shown = true; this.shift = 0; this.build();
+      this.active = true; this.shown = true; this.shift = 0; this.build(); this.el.classList.toggle('num', this.layout === 'num');
       this.el.classList.add('show'); this.el.classList.remove('fb'); document.body.classList.add('kb-on');
+      requestAnimationFrame(() => document.documentElement.style.setProperty('--kb-h', this.el.offsetHeight + 'px'));
+    },
+    setLayout(card) { // 教材ごとにキーボードを切り替え
+      const d = S.decks.find(x => x.id === card.deckId);
+      this.layout = d && d.keyboard === 'numeric' ? 'num' : 'alpha';
+      if (!this.shown || this.built === this.layout) return;
+      this.shift = 0; this.build(); this.el.classList.toggle('num', this.layout === 'num');
       requestAnimationFrame(() => document.documentElement.style.setProperty('--kb-h', this.el.offsetHeight + 'px'));
     },
     hide() { this.shown = false; this.active = false; clearTimeout(this.rep); clearInterval(this.repI); if (this.el) this.el.classList.remove('show'); document.body.classList.remove('kb-on'); },
@@ -475,10 +493,13 @@
         ${done && (p.newCards.length || p.due.length) ? `<button class="sub-btn" id="extra">追加で学習する（新規 ${p.newCards.length} ・ 復習 ${p.due.length}）</button>` : ''}</div>`;
     }
     const locked = !!inProg;
-    const deckList = S.decks.length ? `<h2>教材</h2><div class="decks${locked ? ' locked' : ''}">${S.decks.map(d => {
+    const deckList = S.decks.length ? `<h2>教材</h2><div class="decks${locked ? ' locked' : ''}">${S.decks.map((d, i) => {
       const on = !S.settings.disabled.includes(d.id);
       const nw = d.cards.filter(c => !S.progress[c.id]).length, du = d.cards.filter(c => S.progress[c.id] && S.progress[c.id].d <= today).length;
-      return `<button class="deck${on ? ' on' : ''}" data-deckpick="${esc(d.id)}" ${locked ? 'disabled' : ''}><span class="chk"></span><span class="dn"><b>${esc(d.name)}</b><small>${esc(d.subject || '教材')} ・ 未学習 ${nw} ・ 復習 ${du}</small></span></button>`;
+      const pic = d.image ? `<img src="${esc(d.image)}" alt="" draggable="false">` : `<span class="ph">${esc((d.subject || d.name).slice(0, 1))}</span>`;
+      return `<button class="deck${on ? ' on' : ''}" data-deckpick="${esc(d.id)}" ${locked ? 'disabled' : ''}>
+        <span class="win">${pic}<span class="lamp">${String(i + 1).padStart(2, '0')}</span></span>
+        <span class="dn"><b>${esc(d.name)}</b><small>${esc(d.subject || '教材')}<br>未学習 ${nw} ・ 復習 ${du}</small></span><span class="chk"></span></button>`;
     }).join('')}</div>${locked ? '<p class="help" style="text-align:center">学習の途中は変更できません。終えると選び直せます。</p>' : ''}` : '';
     app().innerHTML = `<section>
       <div class="brand"><span class="logo">ELPIS</span><span class="date">${dateLabel(today)}</span></div>
@@ -558,10 +579,11 @@
     if (S.settings.showLength) hs.push(c.a[0].length + '文字');
     $('#qh').textContent = hs.join('  ・  '); $('#qh').style.display = hs.length ? '' : 'none';
     $('#fb').innerHTML = ''; $('#fb').className = '';
-    KB.setFb(false);
+    KB.setFb(false); KB.setLayout(c);
     const a = $('#ans'); a.value = ''; a.readOnly = KB.active;
     $('#go').textContent = '答える'; $('#giveup').style.display = '';
-    setCount(); if (!KB.active) a.focus();
+    if (!KB.active) { a.setAttribute('inputmode', KB.layout === 'num' ? 'numeric' : 'text'); a.focus(); }
+    setCount();
   }
   function submit(giveUp) {
     if (mode === 'fb') { next(); return; }
@@ -766,7 +788,7 @@
   document.addEventListener('keydown', e => { // 物理キーボードでもキーボード表示中は入力できる
     if (!KB.shown || S.view !== 'session' || !S.session || S.session.phase === 'learn' || e.metaKey || e.ctrlKey || e.altKey) return;
     let v = null;
-    if (e.key === 'Backspace') v = 'back'; else if (e.key === ' ') v = 'space'; else if (/^[a-zA-Z,.?!]$/.test(e.key)) v = e.key;
+    if (e.key === 'Backspace') v = 'back'; else if (e.key === ' ') v = 'space'; else if ((KB.layout === 'num' ? /^[0-9]$/ : /^[a-zA-Z,.?!'0-9]$/).test(e.key)) v = e.key;
     if (v) { e.preventDefault(); KB.press(v); }
   });
   document.addEventListener('gesturestart', e => e.preventDefault()); // iOSのピンチ拡大を無効化

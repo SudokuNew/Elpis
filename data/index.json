@@ -1,19 +1,25 @@
 {
   "decks": [
     {
-      "id": "eng-sample",
-      "name": "英単語（サンプル）",
-      "subject": "英語",
-      "file": "eng-sample.csv"
-    },
-    {
-      "id": "ENGLISH_Word_JHS",
+      "id": "ENGLISH_Word",
       "name": "中学英単語",
       "subject": "英語",
-      "file": "ENGLISH_Word_JHS.csv",
+      "file": "eng_words.csv",
+      "image":"image/eng_words",
       "columns": {
         "question": "Japanese",
         "answer": "English"
+      }
+    },
+    {
+      "id": "HISTORY_Word",
+      "name": "中学歴史年号",
+      "subject": "歴史",
+      "file": "his_words.csv",
+      "image":"image/his_words",
+      "columns": {
+        "question": "Mean",
+        "answer": "Year"
       }
     }
   ]
