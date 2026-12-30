@@ -17,6 +17,7 @@
       "subject": "歴史",
       "file": "his_words.csv",
       "image":"image/his_words.png",
+      "keyboard": "numeric",
       "columns": {
         "question": "Mean",
         "answer": "Year"
