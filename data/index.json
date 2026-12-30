@@ -5,7 +5,7 @@
       "name": "中学英単語",
       "subject": "英語",
       "file": "eng_words.csv",
-      "image":"image/eng_words",
+      "image":"image/eng_words.png",
       "columns": {
         "question": "Japanese",
         "answer": "English"
@@ -16,7 +16,7 @@
       "name": "中学歴史年号",
       "subject": "歴史",
       "file": "his_words.csv",
-      "image":"image/his_words",
+      "image":"image/his_words.png",
       "columns": {
         "question": "Mean",
         "answer": "Year"
